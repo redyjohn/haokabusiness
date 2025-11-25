@@ -1,0 +1,129 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 使用者角色枚举
+enum UserRole {
+  ADMIN  // 主管理者
+  USER   // 一般員工
+}
+
+// 使用者模型
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String?  // 如果使用 Supabase Auth，可以设为可选
+  authId    String?  @unique // Supabase Auth ID (如果使用 Supabase 认证)
+  role      UserRole @default(USER)
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  
+  // 關聯
+  dailyOrders DailyOrder[]
+  
+  @@index([email])
+  @@index([authId])
+  @@map("users")
+}
+
+// 客戶資料模型
+model Customer {
+  id            Int      @id @default(autoincrement())
+  code          String   @unique // 客編
+  discountRate  Float    @default(1.0) @map("discount_rate") // 折數
+  contactPerson String?  @map("contact_person") // 聯絡人
+  companyName   String?  @map("company_name") // 公司名稱
+  phone1        String?  @map("phone_1") // 行動電話1
+  phone2        String?  @map("phone_2") // 行動電話2
+  tel           String?  // 市話
+  fax           String?  // 傳真
+  address       String?  // 地址
+  note          String?  // 備註
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  
+  // 關聯
+  dailyOrders DailyOrder[]
+  payments    Payment[]
+  
+  @@index([code])
+  @@index([companyName])
+  @@map("customers")
+}
+
+// 價格表模型
+model ProductPrice {
+  id              Int      @id @default(autoincrement())
+  category        String   // 類別: 旅責險, 旅平險, 訂房...
+  insuranceAmount String?  @map("insurance_amount") // 保險金額: e.g., "200/10"
+  area            String?  // 旅遊地區: 本島, 離島...
+  days            Int      // 天數
+  cost            Float?   // 成本 - ADMIN 可見
+  price           Float    // 牌價 - USER 可用
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  
+  // 關聯
+  dailyOrders DailyOrder[]
+  
+  @@index([category])
+  @@index([area])
+  @@index([days])
+  @@map("product_prices")
+}
+
+// 日報表/訂單模型
+model DailyOrder {
+  id              Int      @id @default(autoincrement())
+  date            DateTime @db.Date // 旅遊日期
+  customerId      Int      @map("customer_id")
+  productPriceId  Int      @map("product_price_id")
+  headcount       Int      // 人數
+  unitPrice       Float    @map("unit_price") // 當時單價
+  unitCost        Float    @map("unit_cost") // 當時成本
+  cashDiscount    Float    @default(0) @map("cash_discount") // 現金折扣
+  receivableAmount Float   @map("receivable_amount") // 應收金額 = 單價*人數 - 折扣
+  profit          Float    // 利潤 = 應收 - 成本*人數
+  note            String?  // 備註
+  createdById     String   @map("created_by")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  
+  // 關聯
+  customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  productPrice ProductPrice @relation(fields: [productPriceId], references: [id], onDelete: Restrict)
+  createdBy    User         @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  
+  @@index([date])
+  @@index([customerId])
+  @@index([productPriceId])
+  @@index([createdById])
+  @@map("daily_orders")
+}
+
+// 收款紀錄模型
+model Payment {
+  id          Int      @id @default(autoincrement())
+  customerId  Int      @map("customer_id")
+  amount      Float    // 收款金額
+  date        DateTime @db.Date // 收款日期
+  note        String?  // 備註
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  
+  // 關聯
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  
+  @@index([customerId])
+  @@index([date])
+  @@map("payments")
+}
